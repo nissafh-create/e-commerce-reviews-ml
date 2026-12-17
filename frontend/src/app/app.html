@@ -1,0 +1,183 @@
+<div class="page">
+  <header class="header">
+    <div>
+      <h1>Customer Voice Sentiment</h1>
+      <p class="subtitle">Multi-modal e-commerce review analyzer (Text, OCR Image, ASR Audio)</p>
+    </div>
+
+    <div class="status-pill" [class.online]="apiOnline() === true" [class.offline]="apiOnline() === false">
+      <span class="dot"></span>
+      @if (apiOnline() === true) {
+        API &amp; Model Online
+      } @else if (apiOnline() === false) {
+        API Offline
+      } @else {
+        Checking API...
+      }
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Left Card: Input -->
+    <section class="card">
+      <div class="tabs">
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeTab() === 'text'"
+          (click)="switchTab('text')">
+          Text Review
+        </button>
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeTab() === 'image'"
+          (click)="switchTab('image')">
+          Image (OCR)
+        </button>
+        <button
+          type="button"
+          class="tab"
+          [class.active]="activeTab() === 'audio'"
+          (click)="switchTab('audio')">
+          Audio (ASR)
+        </button>
+      </div>
+
+      <!-- Tab 1: Text -->
+      @if (activeTab() === 'text') {
+        <div class="panel">
+          <div class="samples">
+            <span>Try a sample:</span>
+            @for (sample of samples; track sample.label) {
+              <button type="button" class="sample-btn" (click)="useSample(sample.text)">
+                {{ sample.label }}
+              </button>
+            }
+          </div>
+
+          <textarea
+            [(ngModel)]="reviewText"
+            rows="5"
+            placeholder="Paste or type an English customer review here..."></textarea>
+
+          <button type="button" class="primary-btn" [disabled]="loading()" (click)="analyzeText()">
+            {{ loading() ? 'Analyzing...' : 'Analyze Text' }}
+          </button>
+        </div>
+      }
+
+      <!-- Tab 2: Image -->
+      @if (activeTab() === 'image') {
+        <div class="panel">
+          <label class="upload-box">
+            <input type="file" accept="image/png,image/jpeg" (change)="onImageSelected($event)" />
+            <span>{{ selectedImage ? selectedImage.name : 'Choose a PNG or JPG screenshot' }}</span>
+          </label>
+
+          @if (imagePreviewUrl()) {
+            <img [src]="imagePreviewUrl()" alt="Selected review screenshot" class="preview-img" />
+          }
+
+          <button
+            type="button"
+            class="primary-btn"
+            [disabled]="loading() || !selectedImage"
+            (click)="analyzeImage()">
+            {{ loading() ? 'Extracting & Analyzing...' : 'Analyze Image' }}
+          </button>
+        </div>
+      }
+
+      <!-- Tab 3: Audio -->
+      @if (activeTab() === 'audio') {
+        <div class="panel">
+          <label class="upload-box">
+            <input type="file" accept="audio/*" (change)="onAudioSelected($event)" />
+            <span>{{ selectedAudio ? selectedAudio.name : 'Choose an MP3, WAV, or M4A voice review' }}</span>
+          </label>
+
+          @if (audioPreviewUrl()) {
+            <audio [src]="audioPreviewUrl()" controls class="audio-player"></audio>
+          }
+
+          <button
+            type="button"
+            class="primary-btn"
+            [disabled]="loading() || !selectedAudio"
+            (click)="analyzeAudio()">
+            {{ loading() ? 'Transcribing & Analyzing...' : 'Analyze Audio' }}
+          </button>
+        </div>
+      }
+
+      @if (errorMessage()) {
+        <div class="error-box">{{ errorMessage() }}</div>
+      }
+    </section>
+
+    <!-- Right Card: Prediction Result -->
+    <section class="card">
+      <h2>Prediction Result</h2>
+
+      @if (result(); as res) {
+        <div class="result-header">
+          <span class="badge" [class]="res.sentiment">
+            {{ formatLabel(res.sentiment) }}
+          </span>
+          <span class="meta">
+            Confidence: <strong>{{ (res.confidence * 100).toFixed(1) }}%</strong>
+            &middot; {{ res.latency_ms }} ms
+          </span>
+        </div>
+
+        <div class="probs">
+          @for (item of getProbabilityEntries(res.probabilities); track item.key) {
+            <div class="prob-row">
+              <div class="prob-label">
+                <span>{{ item.label }}</span>
+                <span>{{ item.percent }}%</span>
+              </div>
+              <div class="bar-bg">
+                <div class="bar-fill" [class]="item.key" [style.width.%]="item.percent"></div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="extracted">
+          <span class="extracted-title">Processed Text ({{ res.source }})</span>
+          <p>{{ res.extracted_text }}</p>
+        </div>
+      } @else {
+        <div class="empty-state">
+          Submit a review via Text, Image, or Audio to see the sentiment prediction and confidence breakdown.
+        </div>
+      }
+    </section>
+  </main>
+
+  <!-- History Section -->
+  @if (history().length > 0) {
+    <section class="card history-card">
+      <div class="history-header">
+        <h2>Recent Predictions</h2>
+        <button type="button" class="clear-btn" (click)="clearHistory()">Clear</button>
+      </div>
+
+      <div class="history-list">
+        @for (item of history(); track $index) {
+          <div class="history-item">
+            <span class="badge small" [class]="item.sentiment">
+              {{ formatLabel(item.sentiment) }}
+            </span>
+            <span class="history-text">{{ item.extracted_text }}</span>
+            <span class="history-meta">
+              {{ (item.confidence * 100).toFixed(0) }}% &middot; {{ item.source }} &middot; {{ item.timestamp }}
+            </span>
+          </div>
+        }
+      </div>
+    </section>
+  }
+</div>
