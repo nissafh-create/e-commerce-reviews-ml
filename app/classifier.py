@@ -1,39 +1,44 @@
-import joblib
-import numpy as np
-from sklearn.pipeline import Pipeline
+from transformers import pipeline
 
-from app.config import MODEL_PATH
-from app.text_utils import clean_text
+MODEL_NAME = "cardiffnlp/twitter-roberta-base-sentiment-latest"
 
-# Global cached model instance
-_model: Pipeline | None = None
+LABEL_MAP = {
+    "positive": "positif",
+    "neutral": "neutre",
+    "negative": "negatif",
+}
+
+# Global cached Transformer pipeline instance
+_classifier = None
 
 
-def load_model() -> Pipeline:
-    """Load the trained sentiment pipeline from disk."""
-    global _model
-    if _model is None:
-        if not MODEL_PATH.exists():
-            raise FileNotFoundError(f"Model file not found at {MODEL_PATH}. Run train.py first.")
-        _model = joblib.load(MODEL_PATH)
-    return _model
+def load_model():
+    """Load and cache the pretrained RoBERTa sentiment analysis pipeline."""
+    global _classifier
+    if _classifier is None:
+        _classifier = pipeline(
+            "sentiment-analysis",
+            model=MODEL_NAME,
+            top_k=None,
+            truncation=True,
+            max_length=512,
+        )
+    return _classifier
 
 
 def predict_sentiment(text: str) -> tuple[str, float, dict[str, float]]:
     """Predict sentiment label, confidence score, and class probabilities for a given text."""
-    model = load_model()
-    cleaned = clean_text(text)
+    classifier = load_model()
+    raw_text = (text or "").strip()
 
-    # If text has no words left after cleaning, classify with raw text fallback
-    input_text = cleaned if cleaned.strip() else text.strip().lower()
+    scores = classifier(raw_text)[0]
 
-    probs = model.predict_proba([input_text])[0]
-    classes = model.classes_
+    prob_dict: dict[str, float] = {}
+    for item in scores:
+        mapped_label = LABEL_MAP.get(item["label"].lower(), item["label"].lower())
+        prob_dict[mapped_label] = round(float(item["score"]), 4)
 
-    # Map classes to float probabilities rounded to 4 decimals
-    prob_dict = {cls: round(float(prob), 4) for cls, prob in zip(classes, probs)}
-    best_index = int(np.argmax(probs))
-    best_label = str(classes[best_index])
-    confidence = round(float(probs[best_index]), 4)
+    best_label = max(prob_dict, key=prob_dict.get)
+    confidence = prob_dict[best_label]
 
     return best_label, confidence, prob_dict
